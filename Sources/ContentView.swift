@@ -18,14 +18,14 @@ struct ProdukTinting: Identifiable, Hashable {
     let rawA: String
     let rawB: String
     let rawF: String
-    let ukuranDasar: Double          // Kolom D (misal 0.9)
-    let formulaPairs: [FormulaPair]  // Pasangan (Kode Pasta, Nilai ML dasar) kolom G..R
+    let ukuranDasar: Double
+    let formulaPairs: [FormulaPair]
 }
 
 struct BarisHarga: Hashable {
     let kolA: String
     let kolB: String
-    let kolC: String // Ukuran (Liter / KG) Kolom C
+    let kolC: String
     let rawD: String
     let hargaD: Double
 }
@@ -48,7 +48,6 @@ final class TintingViewModel: ObservableObject {
     @Published var statusTeks: String = ""
     @Published var isDownloading: Bool = false
 
-    // Link dasar Raw GitHub & file 'update' (sama persis dengan Android)
     private let baseRawUrl = "https://raw.githubusercontent.com/mbahgareng/dnp/main/"
     private let updateInfoUrl = "https://raw.githubusercontent.com/mbahgareng/dnp/main/update"
     private let localFileName = "cache_tinting.sdf"
@@ -60,35 +59,30 @@ final class TintingViewModel: ObservableObject {
     }
 
     init() {
-        // 1. Muat data lokal terlebih dahulu (offline & instan)
         if FileManager.default.fileExists(atPath: localFileURL.path),
            let content = try? String(contentsOf: localFileURL, encoding: .utf8) {
             parseSdf(content)
-            statusTeks = "Siap digunakan (Offline)"
+            statusTeks = ""
         } else {
-            statusTeks = "Mengunduh database pertama kali..."
+            statusTeks = "Menyiapkan data..."
         }
-
-        // 2. Cek update di GitHub di background
         cekDanUpdateData()
     }
 
-    // MARK: - Saran AutoComplete (.contains)
     var nameSuggestions: [String] {
         let q = colourNameQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let unik = Array(Set(daftarProduk.map { $0.colourName }.filter { !$0.isEmpty })).sorted()
-        guard !q.isEmpty else { return Array(unik.prefix(20)) }
+        guard !q.isEmpty else { return Array(unik.prefix(25)) }
         return Array(unik.filter { $0.lowercased().contains(q) }.prefix(30))
     }
 
     var codeSuggestions: [String] {
         let q = colourCodeQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let unik = Array(Set(daftarProduk.map { $0.colourCode }.filter { !$0.isEmpty })).sorted()
-        guard !q.isEmpty else { return Array(unik.prefix(20)) }
+        guard !q.isEmpty else { return Array(unik.prefix(25)) }
         return Array(unik.filter { $0.lowercased().contains(q) }.prefix(30))
     }
 
-    // MARK: - Pencarian & Filter Produk
     var produkCocokTeks: [ProdukTinting] {
         let qName = colourNameQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let qCode = colourCodeQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -140,7 +134,6 @@ final class TintingViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Helper Angka & Harga
     func ambilAngkaUkuran(_ teksUkuran: String) -> Double {
         let trimmed = teksUkuran.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "Tidak tersedia" { return 0.0 }
@@ -217,7 +210,6 @@ final class TintingViewModel: ObservableObject {
         return formatter.string(from: NSNumber(value: amount)) ?? "Rp 0"
     }
 
-    // MARK: - Cek Update GitHub
     func cekDanUpdateData(force: Bool = false) {
         guard let urlUpdate = URL(string: updateInfoUrl) else { return }
         DispatchQueue.main.async { self.isDownloading = true }
@@ -228,7 +220,7 @@ final class TintingViewModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.isDownloading = false
                     if self.daftarProduk.isEmpty {
-                        self.statusTeks = "Gagal memuat data (Offline)"
+                        self.statusTeks = "Gagal memuat data"
                     }
                 }
                 return
@@ -247,10 +239,7 @@ final class TintingViewModel: ObservableObject {
 
             let versiTersimpan = UserDefaults.standard.string(forKey: self.keyLastVersion) ?? ""
             if !force && namaFileTerbaru == versiTersimpan && FileManager.default.fileExists(atPath: self.localFileURL.path) {
-                DispatchQueue.main.async {
-                    self.isDownloading = false
-                    self.statusTeks = "Data sudah terbaru (\(namaFileTerbaru))"
-                }
+                DispatchQueue.main.async { self.isDownloading = false }
                 return
             }
 
@@ -272,14 +261,13 @@ final class TintingViewModel: ObservableObject {
                         self.perbaruiSpinnerUkuran()
                         self.statusTeks = "Data diperbarui (\(namaFileTerbaru))"
                     } else if self.daftarProduk.isEmpty {
-                        self.statusTeks = "Tidak ada koneksi & belum ada data lokal"
+                        self.statusTeks = "Gagal memuat data"
                     }
                 }
             }.resume()
         }.resume()
     }
 
-    // MARK: - Parser File SDF (Setara bacaFileSdf Android)
     private func parseSdf(_ content: String) {
         var hasil: [ProdukTinting] = []
         var mapBase: [String: String] = [:]
@@ -298,45 +286,36 @@ final class TintingViewModel: ObservableObject {
             let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
 
             if trimmed.range(of: "##4 - Product Table", options: .caseInsensitive) != nil {
-                sedangDiBlokProductTable = true
-                continue
+                sedangDiBlokProductTable = true; continue
             }
             if trimmed.range(of: "##4 - END TABLE", options: .caseInsensitive) != nil {
-                sedangDiBlokProductTable = false
-                continue
+                sedangDiBlokProductTable = false; continue
             }
             if trimmed.range(of: "##2 - Prefilled Can Table", options: .caseInsensitive) != nil {
-                sedangDiBlokCanTable = true
-                continue
+                sedangDiBlokCanTable = true; continue
             }
             if trimmed.range(of: "##2 - END TABLE", options: .caseInsensitive) != nil {
-                sedangDiBlokCanTable = false
-                continue
+                sedangDiBlokCanTable = false; continue
             }
             if trimmed.range(of: "##1 - Formula Table", options: .caseInsensitive) != nil {
-                sedangDiBlokFormulaTable = true
-                continue
+                sedangDiBlokFormulaTable = true; continue
             }
             if trimmed.range(of: "##1 - END TABLE", options: .caseInsensitive) != nil {
-                sedangDiBlokFormulaTable = false
-                continue
+                sedangDiBlokFormulaTable = false; continue
             }
 
             if trimmed.isEmpty || trimmed.hasPrefix("##") { continue }
 
             let kolom = rawLine.components(separatedBy: ",")
-
             func col(_ idx: Int) -> String {
                 guard idx >= 0 && idx < kolom.count else { return "" }
                 var s = kolom[idx].trimmingCharacters(in: .whitespacesAndNewlines)
                 if s.hasPrefix("\"") && s.hasSuffix("\"") && s.count >= 2 {
-                    s.removeFirst()
-                    s.removeLast()
+                    s.removeFirst(); s.removeLast()
                 }
                 return s
             }
 
-            // 1. Blok ##4 - Product Table
             if sedangDiBlokProductTable {
                 if let idxLabel = kolom.firstIndex(where: {
                     var s = $0.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -366,7 +345,6 @@ final class TintingViewModel: ObservableObject {
                     }
                     continue
                 }
-
                 let keyColl = col(0)
                 let valColl = col(1)
                 if !keyColl.isEmpty && !valColl.isEmpty && !keyColl.contains("=") {
@@ -375,7 +353,6 @@ final class TintingViewModel: ObservableObject {
                 continue
             }
 
-            // 2. Blok ##2 - Prefilled Can Table
             if sedangDiBlokCanTable {
                 let valA = col(0).lowercased()
                 let valB = col(1).lowercased()
@@ -388,7 +365,6 @@ final class TintingViewModel: ObservableObject {
                 continue
             }
 
-            // 3. Blok ##1 - Formula Table
             if sedangDiBlokFormulaTable {
                 let rawA = col(0)
                 let rawB = col(1)
@@ -439,12 +415,10 @@ final class TintingViewModel: ObservableObject {
                 continue
             }
 
-            // 4. Di luar blok ##4, ##2, ##1 -> Harga tinta per 1000 ML
             let kodeTinta = col(0)
             let rawHargaTinta = col(4)
             let hargaPer1000 = Double(rawHargaTinta.replacingOccurrences(of: ",", with: ".")) ?? bersihkanAngkaHarga(rawHargaTinta)
             let kind = col(6)
-
             let regexCocok = kodeTinta.range(of: "^[A-Za-z0-9_-]{2,8}$", options: .regularExpression) != nil
             if !kodeTinta.isEmpty &&
                 kodeTinta.caseInsensitiveCompare("Colourant Code") != .orderedSame &&
@@ -461,133 +435,226 @@ final class TintingViewModel: ObservableObject {
     }
 }
 
-// MARK: - Tampilan Utama SwiftUI (Dark Mode Support)
+// MARK: - Tampilan Utama (Konversi persis dari activity_main.xml)
 struct ContentView: View {
     @StateObject private var vm = TintingViewModel()
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var bgUtama: Color {
+        colorScheme == .dark ? Color(.systemBackground) : Color(red: 245/255, green: 245/255, blue: 245/255) // #F5F5F5
+    }
+    private var bgKotak: Color {
+        colorScheme == .dark ? Color(.secondarySystemBackground) : .white
+    }
+    private var borderKotak: Color {
+        colorScheme == .dark ? Color(white: 0.35) : Color(white: 0.72)
+    }
+    private var warnaTeksUtama: Color {
+        colorScheme == .dark ? .white : .black
+    }
+    private var warnaJumlahHasil: Color {
+        colorScheme == .dark ? Color(white: 0.8) : Color(red: 51/255, green: 51/255, blue: 51/255) // #333333
+    }
+    private var warnaPemisah: Color {
+        colorScheme == .dark ? Color(red: 85/255, green: 85/255, blue: 85/255) : Color(red: 187/255, green: 187/255, blue: 187/255)
+    }
+    private var warnaLabelUkuran: Color {
+        colorScheme == .dark ? Color(red: 204/255, green: 204/255, blue: 204/255) : Color(red: 68/255, green: 68/255, blue: 68/255)
+    }
 
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    // Header Logo
-                    HStack {
-                        Spacer()
-                        if UIImage(named: "logo_danapaint") != nil {
-                            Image("logo_danapaint")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: 44)
-                        } else {
-                            Text("DANAPAINT TINTING")
-                                .font(.title2.bold())
-                                .foregroundColor(.accentColor)
-                        }
-                        Spacer()
-                    }
-                    .padding(.top, 6)
+        VStack(alignment: .leading, spacing: 0) {
+            // Header: Logo (40x40) + Judul "Produk Danapaint Tinting"
+            HStack(alignment: .center, spacing: 12) {
+                if UIImage(named: "logo_danapaint") != nil {
+                    Image("logo_danapaint")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 40, height: 40)
+                }
+                Text("Produk Danapaint Tinting")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(warnaTeksUtama)
+                Spacer()
+            }
+            .padding(.bottom, 16)
 
-                    // Status data / download
-                    HStack(spacing: 6) {
-                        if vm.isDownloading {
-                            ProgressView().scaleEffect(0.8)
-                        } else {
-                            Circle()
-                                .fill(vm.daftarProduk.isEmpty ? Color.orange : Color.green)
-                                .frame(width: 8, height: 8)
-                        }
-                        Text(vm.statusTeks)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
+            // Wadah GroupBox Search (FrameLayout dengan label "Search" di garis atas)
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 6) {
+                    // Baris 1: Colour Name
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .center, spacing: 0) {
+                            Text("Colour Name")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(warnaTeksUtama)
+                                .frame(width: 110, alignment: .leading)
 
-                    // Input 1: Colour Name + Saran Dropdown
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Colour Name")
-                            .font(.subheadline.weight(.semibold))
-                        TextField("Ketik atau pilih Colour Name...", text: $vm.colourNameQuery)
-                            .textFieldStyle(.roundedBorder)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .onChange(of: vm.colourNameQuery) { newVal in
-                                vm.dariKlikDropdown = false
-                                vm.showNameSuggestions = !newVal.isEmpty
-                                vm.perbaruiSpinnerUkuran()
-                            }
+                            TextField("", text: $vm.colourNameQuery)
+                                .font(.system(size: 13))
+                                .foregroundColor(warnaTeksUtama)
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 6)
+                                .frame(height: 28)
+                                .background(bgKotak)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .stroke(borderKotak, lineWidth: 1)
+                                )
+                                .onChange(of: vm.colourNameQuery) { newVal in
+                                    vm.dariKlikDropdown = false
+                                    vm.showNameSuggestions = !newVal.isEmpty
+                                    vm.perbaruiSpinnerUkuran()
+                                }
+                        }
 
                         if vm.showNameSuggestions && !vm.nameSuggestions.isEmpty && !vm.ketikanSudahTuntas {
-                            suggestionBox(items: vm.nameSuggestions) { dipilih in
+                            dropdownSaran(items: vm.nameSuggestions) { dipilih in
                                 vm.colourNameQuery = dipilih
                                 vm.showNameSuggestions = false
                                 vm.dariKlikDropdown = true
                                 vm.perbaruiSpinnerUkuran()
                             }
+                            .padding(.leading, 110)
                         }
                     }
 
-                    // Input 2: Colour Code + Saran Dropdown
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Colour Code")
-                            .font(.subheadline.weight(.semibold))
-                        TextField("Ketik atau pilih Colour Code...", text: $vm.colourCodeQuery)
-                            .textFieldStyle(.roundedBorder)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .onChange(of: vm.colourCodeQuery) { newVal in
-                                vm.dariKlikDropdown = false
-                                vm.showCodeSuggestions = !newVal.isEmpty
-                                vm.perbaruiSpinnerUkuran()
-                            }
+                    // Baris 2: Colour Code
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .center, spacing: 0) {
+                            Text("Colour Code")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(warnaTeksUtama)
+                                .frame(width: 110, alignment: .leading)
+
+                            TextField("", text: $vm.colourCodeQuery)
+                                .font(.system(size: 13))
+                                .foregroundColor(warnaTeksUtama)
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 6)
+                                .frame(height: 28)
+                                .background(bgKotak)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .stroke(borderKotak, lineWidth: 1)
+                                )
+                                .onChange(of: vm.colourCodeQuery) { newVal in
+                                    vm.dariKlikDropdown = false
+                                    vm.showCodeSuggestions = !newVal.isEmpty
+                                    vm.perbaruiSpinnerUkuran()
+                                }
+                        }
 
                         if vm.showCodeSuggestions && !vm.codeSuggestions.isEmpty && !vm.ketikanSudahTuntas {
-                            suggestionBox(items: vm.codeSuggestions) { dipilih in
+                            dropdownSaran(items: vm.codeSuggestions) { dipilih in
                                 vm.colourCodeQuery = dipilih
                                 vm.showCodeSuggestions = false
                                 vm.dariKlikDropdown = true
                                 vm.perbaruiSpinnerUkuran()
                             }
+                            .padding(.leading, 110)
                         }
                     }
 
-                    // Dropdown Ukuran (Liter / KG) — hanya tampil saat ketikan tuntas & tersedia
+                    // Baris 3: Pilihan Ukuran (L/KG) — disembunyikan dulu di awal
                     if vm.ketikanSudahTuntas && !vm.daftarUkuran.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Ukuran Kemasan")
-                                .font(.subheadline.weight(.semibold))
-                            Picker("Ukuran", selection: $vm.ukuranTerpilih) {
+                        HStack(alignment: .center, spacing: 0) {
+                            Text("Ukuran (L/KG)")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(warnaTeksUtama)
+                                .frame(width: 110, alignment: .leading)
+
+                            Menu {
                                 ForEach(vm.daftarUkuran, id: \.self) { ukuran in
-                                    Text(ukuran).tag(ukuran)
+                                    Button(ukuran) {
+                                        vm.ukuranTerpilih = ukuran
+                                    }
                                 }
+                            } label: {
+                                HStack {
+                                    Text(vm.ukuranTerpilih.isEmpty ? "Pilih ukuran" : vm.ukuranTerpilih)
+                                        .font(.system(size: 13))
+                                        .foregroundColor(warnaTeksUtama)
+                                    Spacer()
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(.horizontal, 6)
+                                .frame(height: 28)
+                                .background(bgKotak)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .stroke(borderKotak, lineWidth: 1)
+                                )
                             }
-                            .pickerStyle(.menu)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Color(.secondarySystemBackground))
-                            .cornerRadius(8)
                         }
                     }
+                }
+                .padding(.leading, 16)
+                .padding(.top, 18)
+                .padding(.trailing, 16)
+                .padding(.bottom, 12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(borderKotak, lineWidth: 1)
+                )
+                .padding(.top, 8)
 
-                    // Hasil Pencarian & Formula
-                    resultSection
-                }
-                .padding()
+                // Label "Search" di garis atas
+                Text("Search")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(warnaTeksUtama)
+                    .padding(.horizontal, 4)
+                    .background(bgUtama)
+                    .padding(.leading, 12)
             }
-            .navigationTitle("Kalkulator Tinting")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        vm.cekDanUpdateData(force: true)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .disabled(vm.isDownloading)
+
+            // Jumlah Hasil
+            Text(teksJumlahHasil)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(warnaJumlahHasil)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+
+            // Area Hasil Pencarian (ScrollView monospace dalam kotak berbingkai)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    isiHasilView
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(bgKotak)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(borderKotak, lineWidth: 1)
+            )
         }
+        .padding(16)
+        .background(bgUtama.ignoresSafeArea())
+    }
+
+    private var teksJumlahHasil: String {
+        let qName = vm.colourNameQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let qCode = vm.colourCodeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !vm.statusTeks.isEmpty && (qName.isEmpty && qCode.isEmpty) {
+            return vm.statusTeks
+        }
+        if qName.isEmpty && qCode.isEmpty {
+            return ""
+        }
+        if !vm.ketikanSudahTuntas {
+            return "Ditemukan \(vm.produkCocokTeks.count) saran..."
+        }
+        return "Hasil: \(vm.produkCocokTeks.count) data"
     }
 
     @ViewBuilder
-    private func suggestionBox(items: [String], onSelect: @escaping (String) -> Void) -> some View {
+    private func dropdownSaran(items: [String], onSelect: @escaping (String) -> Void) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(items, id: \.self) { saran in
@@ -595,125 +662,122 @@ struct ContentView: View {
                         onSelect(saran)
                     } label: {
                         Text(saran)
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
+                            .font(.system(size: 13))
+                            .foregroundColor(warnaTeksUtama)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 7)
                     }
                     Divider()
                 }
             }
         }
-        .frame(maxHeight: 180)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(8)
+        .frame(maxHeight: 150)
+        .background(bgKotak)
+        .overlay(
+            RoundedRectangle(cornerRadius: 3)
+                .stroke(borderKotak, lineWidth: 1)
+        )
     }
 
     @ViewBuilder
-    private var resultSection: some View {
+    private var isiHasilView: some View {
         let qName = vm.colourNameQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let qCode = vm.colourCodeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let cocok = vm.produkCocokTeks
 
         if qName.isEmpty && qCode.isEmpty {
-            Text(vm.daftarProduk.isEmpty ? "Belum ada data lokal. Mengunduh dari GitHub..." : "Silakan pilih atau ketik lengkap Colour Name / Colour Code.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .padding(.top, 8)
+            Text(vm.daftarProduk.isEmpty ? "Mengunduh database pertama kali..." : "Silakan pilih atau ketik lengkap Colour Name / Colour Code.")
+                .font(.system(size: 12.5, design: .monospaced))
+                .foregroundColor(warnaTeksUtama)
+                .lineSpacing(4)
         } else if !vm.ketikanSudahTuntas {
-            Text("Ditemukan \(cocok.count) saran...")
-                .font(.subheadline.weight(.medium))
-                .foregroundColor(.secondary)
-                .padding(.top, 4)
+            Text("")
+                .font(.system(size: 12.5, design: .monospaced))
         } else if cocok.isEmpty {
             Text("Data tidak ditemukan.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .padding(.top, 8)
+                .font(.system(size: 12.5, design: .monospaced))
+                .foregroundColor(warnaTeksUtama)
         } else {
-            Text("Hasil: \(cocok.count) data")
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-
             ForEach(Array(cocok.prefix(50).enumerated()), id: \.element.id) { index, item in
                 let rasio = vm.hitungRasio(untuk: item)
                 let harga = vm.hitungHargaTotal(untuk: item)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    if index > 0 {
-                        Divider().padding(.vertical, 6)
-                    }
+                if index > 0 {
+                    Text("────────────────────────────────")
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .foregroundColor(warnaPemisah)
+                        .padding(.vertical, 8)
+                }
 
-                    infoRow("Colour Name", item.colourName)
-                    infoRow("Colour Code", item.colourCode)
-                    infoRow("Collection", item.collection)
-                    infoRow("Base", item.base)
+                VStack(alignment: .leading, spacing: 4) {
+                    monoRow("Colour Name :", item.colourName)
+                    monoRow("Colour Code :", item.colourCode)
+                    monoRow("Collection  :", item.collection)
+                    monoRow("Base        :", item.base)
 
                     if !item.formulaPairs.isEmpty {
                         Text("Formula")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.top, 6)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundColor(warnaTeksUtama)
+                            .padding(.top, 8)
 
                         ForEach(item.formulaPairs) { pair in
                             let hasilML = pair.nilaiDasar * rasio
-                            HStack {
-                                Text(pair.kodePasta.padding(toLength: 4, withPad: " ", startingAt: 0))
-                                    .font(.system(.subheadline, design: .monospaced))
-                                Text(":")
+                            HStack(spacing: 0) {
+                                Text("\(pair.kodePasta.padding(toLength: 4, withPad: " ", startingAt: 0)) : ")
+                                    .font(.system(size: 12.5, design: .monospaced))
+                                    .foregroundColor(warnaTeksUtama)
                                 Text(String(format: "%.2f ML", hasilML))
-                                    .font(.subheadline.bold())
+                                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(warnaTeksUtama)
                             }
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Harga:")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundColor(warnaTeksUtama)
                         if harga.hargaBase > 0 {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(vm.formatRupiah(harga.hargaTotal))
-                                    .font(.title2.bold())
-                                    .foregroundColor(.primary)
+                                    .font(.system(size: 20, weight: .bold, design: .monospaced))
+                                    .foregroundColor(warnaTeksUtama)
                                 if !vm.ukuranTerpilih.isEmpty && vm.ukuranTerpilih != "Tidak tersedia" {
                                     Text("(\(vm.ukuranTerpilih))")
-                                        .font(.subheadline)
-                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 12.5, design: .monospaced))
+                                        .foregroundColor(warnaLabelUkuran)
                                 }
                             }
                         } else {
                             Text("Harga tidak ditemukan")
-                                .font(.subheadline.italic())
-                                .foregroundColor(.secondary)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .italic()
+                                .foregroundColor(warnaTeksUtama)
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, 8)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(12)
             }
 
             if cocok.count > 50 {
-                Text("(...dan \(cocok.count - 50) data lainnya, persempit pencarian)")
-                    .font(.caption.italic())
-                    .foregroundColor(.secondary)
+                Text("\n(...dan \(cocok.count - 50) data lainnya, persempit pencarian)")
+                    .font(.system(size: 12, design: .monospaced))
+                    .italic()
+                    .foregroundColor(warnaTeksUtama)
             }
         }
     }
 
-    private func infoRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
+    private func monoRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 4) {
             Text(label)
-                .frame(width: 105, alignment: .leading)
-                .foregroundColor(.secondary)
-            Text(":")
+                .font(.system(size: 12.5, design: .monospaced))
+                .foregroundColor(warnaTeksUtama)
             Text(value)
-                .fontWeight(.bold)
-                .foregroundColor(.primary)
+                .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                .foregroundColor(warnaTeksUtama)
         }
-        .font(.subheadline)
     }
 }
