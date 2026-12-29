@@ -1,14 +1,13 @@
-﻿name: Build iOS IPA (Unsigned)
+name: Build iOS IPA (Unsigned)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,28 +15,29 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate Xcode Project (.xcodeproj)
+      - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build .app (Release, tanpa Code Signing)
+      - name: Build unsigned iOS app
         run: |
-          xcodebuild clean build \
+          xcodebuild \
             -project DanapaintTinting.xcodeproj \
             -scheme DanapaintTinting \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGNING_ALLOWED=NO \
+            build
 
-      - name: Package menjadi file .ipa
+      - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/DanapaintTinting.app Payload/
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
           zip -r DanapaintTinting.ipa Payload
 
-      - name: Upload artifact DanapaintTinting.ipa
+      - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
           name: DanapaintTinting-IPA
